@@ -1,6 +1,6 @@
 # plugscape-plugin-agetv
 
-AGE 动漫（agedm）的 [Plugscape](https://github.com/muedsa/plugscape) 媒体源插件，移植自 TvBox 插件 [AgeTvPlugin](https://github.com/muedsa/AgeTvPlugin)。
+AGE 动漫（agedm）的 [Plugscape](https://github.com/muedsa/plugscape) 媒体源插件。
 
 ## 功能
 
@@ -18,7 +18,7 @@ AGE 动漫（agedm）的 [Plugscape](https://github.com/muedsa/plugscape) 媒体
 
 ## 开发
 
-需要 pnpm 12.25.1 与 Node.js 24+。
+需要 pnpm 12.60.0 与 Node.js 24+。
 
 ```sh
 pnpm install
@@ -74,10 +74,6 @@ pnpm test:watch    # 监听模式
 站点证书链不完整（缺少中间证书），浏览器的证书补链逻辑在 Node 里没有，因此测试进程对 TLS 放宽校验；
 这只影响测试，不影响插件产物。默认域名 `www.agedm.io`，可用环境变量 `AGETV_SITE_HOST` 覆盖。
 
-## 协议文档
-
-VIP 云解析线路的实现与逆向资料已移出仓库，不再随插件发布，也不再提供解析支持。
-
 ## 安装
 
 1. 构建并打包：`pnpm run package`。
@@ -92,12 +88,3 @@ VIP 云解析线路的实现与逆向资料已移出仓库，不再随插件发�
 | --------------- | ------------------------------- | -------------- |
 | `showBgmRating` | 在卡片角标显示 Bangumi 评分     | `true`         |
 | `siteHost`      | 站点域名（必填，不做域名探测）  | `www.agedm.io` |
-
-## 已知限制
-
-- **VIP 解析线路**：依赖云解析接口的线路（西瓜等）已从插件中移除并过滤，只保留直接给出 HLS/MP4 地址的线路。
-- **播放地址随线路失效**：云播地址由上游 CDN 提供，个别线路失效属于站点侧问题，换一条线路即可。
-
-## 致谢
-
-功能与接口协议来自 [AgeTvPlugin](https://github.com/muedsa/AgeTvPlugin)（MIT License），移植为 Plugscape 插件时按宿主能力重写了网络、加密与页面模型。
