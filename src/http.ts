@@ -79,9 +79,12 @@ function browserHeaders(
     "Sec-Fetch-Mode": context.mode,
     "Sec-Fetch-Site": context.site,
     ...(context.mode === "navigate"
-      ? { "Sec-Fetch-Storage-Access": "active" }
+      ? {
+          "Sec-Fetch-Storage-Access": "active",
+          // 真实浏览器只在导航请求里发这个头；XHR 里带上会被站点的 WAF 判定为异常并重置连接。
+          "Upgrade-Insecure-Requests": "1",
+        }
       : {}),
-    "Upgrade-Insecure-Requests": "1",
   };
 }
 

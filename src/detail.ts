@@ -6,7 +6,7 @@ import {
   SourceError,
 } from "@plugscape/sdk";
 import { fetchDetail } from "./api.ts";
-import { queryRatings } from "./bgm.ts";
+import { queryBgmMatches, queryRatings, ratingSuffix } from "./bgm.ts";
 import { BACKDROP_ASPECT, CHROME_USER_AGENT, POSTER_ASPECT } from "./consts.ts";
 import { errorText, logError, logInfo, logWarn } from "./logger.ts";
 import { buildRow, posterCards } from "./media.ts";
@@ -21,9 +21,27 @@ const IMAGE_HEADERS: Record<string, string> = {
 
 function splitList(value: string | undefined): string[] {
   return cleanText(value)
-    .split(/[,，]/)
+    .split(/[,，、;；]/)
     .map((item) => item.trim())
     .filter((item) => item.length > 0);
+}
+
+/**
+ * 详情页给出的多种叫法：主标题、原版名称，以及 `name_other` 里的别名。
+ * Bangumi 收录的往往是其中某一个，全部提交能显著提高命中率。
+ */
+function aliasesOf(video: AnimeDetail, title: string): string[] {
+  const names: string[] = [];
+  const seen = new Set<string>([title]);
+  const push = (value: string | undefined) => {
+    const name = cleanText(value);
+    if (!name || seen.has(name)) return;
+    seen.add(name);
+    names.push(name);
+  };
+  push(video.name_original);
+  for (const alias of splitList(video.name_other)) push(alias);
+  return names;
 }
 
 function tagsOf(video: AnimeDetail): string[] {
@@ -95,7 +113,7 @@ function episodePairs(list: unknown): EpisodePair[] {
 
 function buildPlaySources(
   aid: string,
-  title: string,
+  matchTitle: string,
   playlists: Playlists,
   page: DetailPage,
 ): PlaySource[] {
@@ -129,7 +147,7 @@ function buildPlaySources(
         canonicalEpisodeId: `${aid}:${number}`,
         danmaku: {
           type: "dandanplay",
-          match: { title, episode: number, db: "anime" },
+          match: { title: matchTitle, episode: number, db: "anime" },
         },
         extras: { playUrl: `${prefix}${pair.key}` },
       });
@@ -161,10 +179,26 @@ export async function getDetail(id: string): Promise<MediaDetail> {
     throw new SourceError("PARSE", "获取作品标题失败");
   }
 
+  // 详情页的多个别名一起提交给 Bangumi，命中后用它返回的规范中文名做弹幕匹配。
+  const aliases = aliasesOf(video, title);
+  const bgmMatches = await queryBgmMatches([{ id: aid, title, aliases }], {
+    respectSetting: false,
+  });
+  const bgm = bgmMatches.get(aid);
+  const matchTitle = bgm?.nameCn ?? title;
+  if (bgm) {
+    logInfo("BGM 匹配到作品", {
+      aid,
+      aliases: aliases.length,
+      nameCn: bgm.nameCn ?? "",
+      score: bgm.score ?? 0,
+    });
+  }
+
   const playlists = normalizePlaylists(video.playlists);
   let playSources: PlaySource[] = [];
   try {
-    playSources = buildPlaySources(aid, title, playlists, page);
+    playSources = buildPlaySources(aid, matchTitle, playlists, page);
   } catch (error) {
     logWarn("解析播放线路失败", { aid, error: errorText(error) });
   }
@@ -208,7 +242,13 @@ export async function getDetail(id: string): Promise<MediaDetail> {
 
   const coverUrl = cleanText(video.cover);
   const description = descriptionOf(video);
-  const subtitle = subtitleOf(video);
+  // 详情页没有独立的评分字段，把 Bangumi 评分接在状态文字后面显示。
+  const subtitle = [
+    subtitleOf(video),
+    bgm?.score === undefined ? "" : ratingSuffix(bgm.score),
+  ]
+    .filter((item) => item.length > 0)
+    .join(" | ");
   const tags = tagsOf(video);
 
   const detail: MediaDetail = {
