@@ -44,38 +44,58 @@ function aliasesOf(video: AnimeDetail, title: string): string[] {
   return names;
 }
 
-function tagsOf(video: AnimeDetail): string[] {
+/** 站点用「暂缺」表示字段没有内容，这类占位值一律当作空值。 */
+const PLACEHOLDER = "暂缺";
+
+/** 去掉占位值的文本清洗。 */
+function fieldText(value: unknown): string {
+  const text = cleanText(value);
+  return text === PLACEHOLDER ? "" : text;
+}
+
+/** 站点标签；`tags_arr` 优先，缺失时退回按空白拆分 `tags`。 */
+function siteTags(video: AnimeDetail): string[] {
   const list = Array.isArray(video.tags_arr) ? video.tags_arr : [];
   const tags = list
-    .map((tag) => cleanText(tag))
+    .map((tag) => fieldText(tag))
     .filter((tag) => tag.length > 0);
   if (tags.length > 0) return tags;
-  return cleanText(video.tags)
+  return fieldText(video.tags)
     .split(/\s+/)
     .map((tag) => tag.trim())
     .filter((tag) => tag.length > 0);
 }
 
-function descriptionOf(video: AnimeDetail): string {
-  const lines: Array<[string, string]> = [
-    ["原版名称", cleanText(video.name_original)],
-    ["其他名称", cleanText(video.name_other)],
-    ["首播时间", cleanText(video.premiere)],
-    ["播放状态", cleanText(video.status)],
-    ["剧情类型", cleanText(video.tags)],
-    ["简介", cleanText(video.intro_clean || video.intro)],
-  ];
-  return lines
-    .filter(([, value]) => value.length > 0)
-    .map(([label, value]) => `${label}：${value}`)
-    .join("\n");
+/** 标签：站点标签 + 地区 / 类型 / 编剧 / 制作。 */
+function tagsOf(video: AnimeDetail): string[] {
+  const tags: string[] = [];
+  const seen = new Set<string>();
+  for (const raw of [
+    ...siteTags(video),
+    video.area,
+    video.type,
+    video.writer,
+    video.company,
+  ]) {
+    const tag = fieldText(raw);
+    if (!tag || seen.has(tag)) continue;
+    seen.add(tag);
+    tags.push(tag);
+  }
+  return tags;
 }
 
-function subtitleOf(video: AnimeDetail): string {
-  return [video.area, video.type, video.writer, video.company]
-    .map((item) => cleanText(item))
+/** 状态行：首播时间 | 播放状态 | 原版名称 | 其他名称。 */
+function statusOf(video: AnimeDetail): string {
+  return [video.premiere, video.status, video.name_original, video.name_other]
+    .map((item) => fieldText(item))
     .filter((item) => item.length > 0)
     .join(" | ");
+}
+
+/** 简介只保留站点正文，不再拼接其它字段。 */
+function descriptionOf(video: AnimeDetail): string {
+  return fieldText(video.intro_clean || video.intro);
 }
 
 /**
@@ -242,14 +262,10 @@ export async function getDetail(id: string): Promise<MediaDetail> {
 
   const coverUrl = cleanText(video.cover);
   const description = descriptionOf(video);
-  // 详情页没有独立的评分字段，把 Bangumi 评分接在状态文字后面显示。
-  const subtitle = [
-    subtitleOf(video),
-    bgm?.score === undefined ? "" : ratingSuffix(bgm.score),
-  ]
-    .filter((item) => item.length > 0)
-    .join(" | ");
+  const status = statusOf(video);
   const tags = tagsOf(video);
+  // 详情页没有独立的评分字段，命中 Bangumi 时把评分作为最后一个标签。
+  if (bgm?.score !== undefined) tags.push(ratingSuffix(bgm.score));
 
   const detail: MediaDetail = {
     id: aid,
@@ -269,7 +285,7 @@ export async function getDetail(id: string): Promise<MediaDetail> {
         }
       : {}),
     ...(description ? { description } : {}),
-    ...(subtitle ? { status: subtitle } : {}),
+    ...(status ? { status } : {}),
     ...(tags.length > 0 ? { tags } : {}),
     playSources,
     ...(rows.length > 0 ? { rows } : {}),

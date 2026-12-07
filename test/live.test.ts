@@ -318,9 +318,12 @@ describe("真实站点联调", () => {
               "弹幕匹配标题为空",
             );
 
-            /* 命中 Bangumi 时评分会接在状态文字后面 */
-            if (detail.status?.includes("★")) {
-              assert.match(detail.status, /★\d+\.\d/);
+            /* 命中 Bangumi 时评分作为最后一个标签返回 */
+            const ratingTag = (detail.tags ?? []).find((tag) =>
+              tag.includes("★"),
+            );
+            if (ratingTag) {
+              assert.match(ratingTag, /^★\d+\.\d$/);
             }
 
             /* 5. 取流 */
