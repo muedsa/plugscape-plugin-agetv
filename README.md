@@ -18,7 +18,7 @@ AGE 动漫（agedm）的 [Plugscape](https://github.com/muedsa/plugscape) 媒体
 
 ## 开发
 
-需要 pnpm 12.60.0 与 Node.js 24+。
+需要 pnpm 12.26.0 与 Node.js 24+。
 
 ```sh
 pnpm install
