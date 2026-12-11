@@ -47,6 +47,9 @@ function aliasesOf(video: AnimeDetail, title: string): string[] {
 /** 站点用「暂缺」表示字段没有内容，这类占位值一律当作空值。 */
 const PLACEHOLDER = "暂缺";
 
+/** 弹幕匹配最多携带的别名数量，避免描述符过大。 */
+const MAX_MATCH_ALIASES = 5;
+
 /** 去掉占位值的文本清洗。 */
 function fieldText(value: unknown): string {
   const text = cleanText(value);
@@ -134,6 +137,7 @@ function episodePairs(list: unknown): EpisodePair[] {
 function buildPlaySources(
   aid: string,
   matchTitle: string,
+  matchAliases: string[],
   playlists: Playlists,
   page: DetailPage,
 ): PlaySource[] {
@@ -167,7 +171,12 @@ function buildPlaySources(
         canonicalEpisodeId: `${aid}:${number}`,
         danmaku: {
           type: "dandanplay",
-          match: { title: matchTitle, episode: number, db: "anime" },
+          match: {
+            title: matchTitle,
+            episode: number,
+            db: "anime",
+            aliases: matchAliases,
+          },
         },
         extras: { playUrl: `${prefix}${pair.key}` },
       });
@@ -206,6 +215,10 @@ export async function getDetail(id: string): Promise<MediaDetail> {
   });
   const bgm = bgmMatches.get(aid);
   const matchTitle = bgm?.nameCn ?? title;
+  // 弹幕匹配先试主标题，再按顺序回退别名；改用 BGM 名称后站点主标题仍保留为别名。
+  const matchAliases = [...new Set([title, ...aliases, bgm?.name ?? ""])]
+    .filter((name) => name.length > 0 && name !== matchTitle)
+    .slice(0, MAX_MATCH_ALIASES);
   if (bgm) {
     logInfo("BGM 匹配到作品", {
       aid,
@@ -218,7 +231,13 @@ export async function getDetail(id: string): Promise<MediaDetail> {
   const playlists = normalizePlaylists(video.playlists);
   let playSources: PlaySource[] = [];
   try {
-    playSources = buildPlaySources(aid, matchTitle, playlists, page);
+    playSources = buildPlaySources(
+      aid,
+      matchTitle,
+      matchAliases,
+      playlists,
+      page,
+    );
   } catch (error) {
     logWarn("解析播放线路失败", { aid, error: errorText(error) });
   }
